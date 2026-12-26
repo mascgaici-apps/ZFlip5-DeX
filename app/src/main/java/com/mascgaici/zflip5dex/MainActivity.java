@@ -267,22 +267,56 @@ public final class MainActivity extends Activity {
                 out.append("关联显示器 ID：").append(readAssociatedDisplayId(device)).append("\n");
             }
             boolean x = false, y = false, mtX = false, mtY = false;
+            boolean mtSlot = false, mtTrackingId = false, mtTouchMajor = false;
             for (InputDevice.MotionRange range : device.getMotionRanges()) {
                 int axis = range.getAxis();
                 if (axis == 0) x = true;
                 if (axis == 1) y = true;
                 if (axis == 53) mtX = true;
                 if (axis == 54) mtY = true;
-                if (axis == 0 || axis == 1 || axis == 53 || axis == 54) {
-                    out.append("  坐标轴 ").append(axis).append("：")
+                if (axis == 47) mtSlot = true;
+                if (axis == 56) mtTrackingId = true;
+                if (axis == 48) mtTouchMajor = true;
+                String axisName = motionAxisName(axis);
+                if (axisName != null) {
+                    out.append("  ").append(axisName).append("（轴 ").append(axis).append("）：")
                         .append(String.format(Locale.US, "%.0f 至 %.0f", range.getMin(), range.getMax()))
-                        .append("\n");
+                        .append("\\n");
                 }
             }
-            out.append("触摸坐标：X=").append(x ? "有" : "无")
-                .append("，Y=").append(y ? "有" : "无")
-                .append("；多点触控：").append(mtX && mtY ? "检测到 X/Y 轴" : "未完整检测到 X/Y 轴")
-                .append("\n\n");
+            out.append("基础坐标轴：X=").append(x ? "有" : "无")
+                .append("，Y=").append(y ? "有" : "无").append("\\n");
+            out.append("多点触控轴：MT_X=").append(mtX ? "有" : "无")
+                .append("，MT_Y=").append(mtY ? "有" : "无")
+                .append("，MT_SLOT=").append(mtSlot ? "有" : "无")
+                .append("，MT_TRACKING_ID=").append(mtTrackingId ? "有" : "无")
+                .append("，MT_TOUCH_MAJOR=").append(mtTouchMajor ? "有" : "无").append("\\n");
+            out.append("多点触控能力：").append(mtX && mtY ? "检测到多点坐标轴，仍需实测触点数量" : "公开轴信息不足，不能据此判定不支持多点触控")
+                .append("\\n\\n");
+        }
+    }
+
+    private String motionAxisName(int axis) {
+        switch (axis) {
+            case 0: return "X";
+            case 1: return "Y";
+            case 4: return "TOUCH_MAJOR";
+            case 5: return "TOUCH_MINOR";
+            case 6: return "TOOL_MAJOR";
+            case 7: return "TOOL_MINOR";
+            case 8: return "ORIENTATION";
+            case 47: return "MT_SLOT";
+            case 48: return "MT_TOUCH_MAJOR";
+            case 49: return "MT_TOUCH_MINOR";
+            case 50: return "MT_WIDTH_MAJOR";
+            case 51: return "MT_WIDTH_MINOR";
+            case 52: return "MT_ORIENTATION";
+            case 53: return "MT_POSITION_X";
+            case 54: return "MT_POSITION_Y";
+            case 55: return "MT_TOOL_TYPE";
+            case 56: return "MT_TRACKING_ID";
+            case 57: return "MT_PRESSURE";
+            default: return null;
         }
     }
 
