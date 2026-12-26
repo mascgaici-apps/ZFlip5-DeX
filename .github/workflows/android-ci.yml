@@ -53,8 +53,12 @@ jobs:
         run: |
           set -euo pipefail
           KEY_INFO=$(keytool -list -v -keystore "$SIGNING_KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS")
-          ACTUAL_CERT=$(printf '%s\n' "$KEY_INFO" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')
-          test -n "$ACTUAL_CERT"
+          CERT_LINE=$(printf '%s\n' "$KEY_INFO" | grep -i -m 1 -E 'SHA-?256:' || true)
+          if [ -z "$CERT_LINE" ]; then
+            echo "::error::无法从 keytool 输出中读取 SHA-256 证书指纹。"
+            exit 1
+          fi
+          ACTUAL_CERT=$(printf '%s\n' "$CERT_LINE" | sed -E 's/.*SHA-?256:[[:space:]]*//' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
           EXPECTED_CERT="551159e9235155c520a0a71e5c6fd2ac77c145eb3aaa2d3ae32618c6e396b776"
           echo "组织证书 SHA-256：$ACTUAL_CERT"
           if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
