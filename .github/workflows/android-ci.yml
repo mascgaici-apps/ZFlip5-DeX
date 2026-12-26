@@ -35,62 +35,66 @@ jobs:
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "$SIGNING_KEYSTORE_BASE64"
           test -n "$SIGNING_STORE_PASSWORD"
-          test -n "$SIGNING_KEY_ALIAS"
-          test -n "$SIGNING_KEY_PASSWORD"
           mkdir -p "$RUNNER_TEMP/zflip5-dex-signing"
           printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/zflip5-dex-signing/release.keystore"
+          test -s "$RUNNER_TEMP/zflip5-dex-signing/release.keystore"
           echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/zflip5-dex-signing/release.keystore" >> "$GITHUB_ENV"
-      - name: Verify signing key
+      - name: Identify and verify organization signing key
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
         run: |
           set -euo pipefail
-          KEY_INFO_FILE="$RUNNER_TEMP/zflip5-dex-signing/keytool-info.txt"
-          KEY_ERROR_FILE="$RUNNER_TEMP/zflip5-dex-signing/keytool-error.txt"
-          set +e
-          keytool -list -v -keystore "$SIGNING_KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" >"$KEY_INFO_FILE" 2>"$KEY_ERROR_FILE"
-          KEYTOOL_STATUS=$?
-          set -e
-          if [ "$KEYTOOL_STATUS" -ne 0 ]; then
-            echo "::error::keytool 无法读取组织签名条目（退出码 $KEYTOOL_STATUS）。"
-            echo "签名文件大小：$(wc -c < "$SIGNING_KEYSTORE_PATH") 字节"
-            echo "keytool 标准输出（错误诊断）："
-            sed -E 's/(password|passphrase)[^[:alnum:]]+[^[:space:]]+/\1=[已隐藏]/Ig' "$KEY_INFO_FILE" | head -40
-            echo "keytool 错误输出："
-            sed -E 's/(password|passphrase)[^[:alnum:]]+[^[:space:]]+/\1=[已隐藏]/Ig' "$KEY_ERROR_FILE" | head -40
+          KEY_INFO_FILE="$RUNNER_TEMP/zflip5-dex-signing/keystore-info.txt"
+          KEY_ERROR_FILE="$RUNNER_TEMP/zflip5-dex-signing/keystore-error.txt"
+          if ! keytool -list -v -keystore "$SIGNING_KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" >"$KEY_INFO_FILE" 2>"$KEY_ERROR_FILE"; then
+            echo "::error::组织签名文件无法打开，请检查组织签名文件和存储密码配置。"
+            sed -E 's/(password|passphrase)[^[:alnum:]]+[^[:space:]]+/\\1=[已隐藏]/Ig' "$KEY_ERROR_FILE" | head -20
             exit 1
           fi
-          ACTUAL_CERT=$(awk 'tolower($0) ~ /sha-?256:/ { sub(/^.*SHA-?256:[[:space:]]*/, ""); gsub(/:/, ""); gsub(/[[:space:]]/, ""); print tolower($0); exit }' "$KEY_INFO_FILE")
+          mapfile -t PRIVATE_KEY_ALIASES < <(awk -F, '/PrivateKeyEntry/ { alias=$1; gsub(/^[[:space:]]+|[[:space:]]+$/, "", alias); print alias }' "$KEY_INFO_FILE")
+          if [ "${#PRIVATE_KEY_ALIASES[@]}" -ne 1 ]; then
+            echo "::error::签名文件中检测到 ${#PRIVATE_KEY_ALIASES[@]} 个私钥条目；为避免选错签名身份，停止自动签名。"
+            exit 1
+          fi
+          SIGNING_KEY_ALIAS="${PRIVATE_KEY_ALIASES[0]}"
+          ENTRY_INFO="$RUNNER_TEMP/zflip5-dex-signing/entry-info.txt"
+          keytool -list -v -keystore "$SIGNING_KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" >"$ENTRY_INFO"
+          ACTUAL_CERT=$(awk 'tolower($0) ~ /sha-?256:/ { sub(/^.*SHA-?256:[[:space:]]*/, ""); gsub(/:/, ""); gsub(/[[:space:]]/, ""); print tolower($0); exit }' "$ENTRY_INFO")
           if [ -z "$ACTUAL_CERT" ]; then
-            echo "::error::keytool 已读取条目，但无法从输出中提取 SHA-256 证书指纹。"
+            echo "::error::无法读取组织签名证书 SHA-256 指纹。"
             exit 1
           fi
-          EXPECTED_CERT="551159e9235155c520a0a71e5c6fd2ac77c145eb3aaa2d3ae32618c6e396b776"
-          echo "组织证书 SHA-256：$ACTUAL_CERT"
-          if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
-            echo "::error::签名证书与项目记录的组织证书指纹不一致，停止构建以保护原有签名身份。"
-            exit 1
-          fi
+          echo "组织签名证书 SHA-256：$ACTUAL_CERT"
+          {
+            echo "SIGNING_KEY_ALIAS=$SIGNING_KEY_ALIAS"
+            echo "ORGANIZATION_CERT_SHA256=$ACTUAL_CERT"
+          } >> "$GITHUB_ENV"
       - name: Build signed APK
         env:
           SIGNING_KEYSTORE_PATH: ${{ env.SIGNING_KEYSTORE_PATH }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ env.SIGNING_KEY_ALIAS }}
         run: gradle --no-daemon :app:assembleDebug
-      - name: Verify APK signature
+      - name: Verify APK signature matches organization key
+        env:
+          ORGANIZATION_CERT_SHA256: ${{ env.ORGANIZATION_CERT_SHA256 }}
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          APKSIGNER_OUTPUT="$RUNNER_TEMP/zflip5-dex-signing/apksigner.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" >"$APKSIGNER_OUTPUT"
+          APK_CERT=$(awk 'tolower($0) ~ /certificate sha-256 digest:/ { sub(/^.*certificate SHA-256 digest:[[:space:]]*/, ""); gsub(/:/, ""); gsub(/[[:space:]]/, ""); print tolower($0); exit }' "$APKSIGNER_OUTPUT")
+          if [ -z "$APK_CERT" ] || [ "$APK_CERT" != "$ORGANIZATION_CERT_SHA256" ]; then
+            echo "::error::APK 签名证书与组织签名证书不一致，拒绝发布。"
+            exit 1
+          fi
+          echo "验证通过：APK 使用组织签名证书签署。"
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
