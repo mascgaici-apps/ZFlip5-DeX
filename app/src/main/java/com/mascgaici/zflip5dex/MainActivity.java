@@ -42,11 +42,12 @@ public final class MainActivity extends Activity {
     private DisplayManager displayManager;
     private InputManager inputManager;
     private boolean listenersRegistered = false;
+    private DesktopPresentation desktopPresentation;
 
     private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
-        @Override public void onDisplayAdded(int displayId) { refreshReport(); }
-        @Override public void onDisplayRemoved(int displayId) { refreshReport(); }
-        @Override public void onDisplayChanged(int displayId) { refreshReport(); }
+        @Override public void onDisplayAdded(int displayId) { refreshReport(); updateExternalDesktop(); }
+        @Override public void onDisplayRemoved(int displayId) { refreshReport(); updateExternalDesktop(); }
+        @Override public void onDisplayChanged(int displayId) { refreshReport(); updateExternalDesktop(); }
     };
 
     private final InputManager.InputDeviceListener inputDeviceListener = new InputManager.InputDeviceListener() {
@@ -128,9 +129,11 @@ public final class MainActivity extends Activity {
             listenersRegistered = true;
         }
         refreshReport();
+        updateExternalDesktop();
     }
 
     @Override protected void onPause() {
+        dismissExternalDesktop();
         if (listenersRegistered) {
             if (displayManager != null) displayManager.unregisterDisplayListener(displayListener);
             if (inputManager != null) inputManager.unregisterInputDeviceListener(inputDeviceListener);
@@ -143,6 +146,43 @@ public final class MainActivity extends Activity {
         Shizuku.removeRequestPermissionResultListener(permissionListener);
         worker.shutdownNow();
         super.onDestroy();
+    }
+
+    private void updateExternalDesktop() {
+        if (isFinishing() || isDestroyed() || displayManager == null) return;
+        Display target = null;
+        for (Display candidate : displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
+            if (candidate.getDisplayId() != Display.DEFAULT_DISPLAY && candidate.isValid()) {
+                target = candidate;
+                break;
+            }
+        }
+        if (target == null) {
+            dismissExternalDesktop();
+            return;
+        }
+        if (desktopPresentation != null) {
+            try {
+                if (desktopPresentation.isShowing()
+                        && desktopPresentation.getDisplay().getDisplayId() == target.getDisplayId()) return;
+            } catch (Throwable ignored) { }
+            dismissExternalDesktop();
+        }
+        try {
+            desktopPresentation = new DesktopPresentation(this, target);
+            desktopPresentation.setOnDismissListener(dialog -> desktopPresentation = null);
+            desktopPresentation.show();
+        } catch (Throwable error) {
+            desktopPresentation = null;
+            appendStatus("\\n外接屏桌面启动失败：" + error.getClass().getSimpleName());
+        }
+    }
+
+    private void dismissExternalDesktop() {
+        if (desktopPresentation != null) {
+            try { desktopPresentation.dismiss(); } catch (Throwable ignored) { }
+            desktopPresentation = null;
+        }
     }
 
     private void requestDiagnosticsPermission() {
