@@ -1,5 +1,7 @@
 # ZFlip5-DeX
 
+**应用界面语言：简体中文。**
+
 Independent DeX extension for Galaxy Z Flip 5 (SM-F731N). It must coexist with Cover OS without modifying its app center, shortcut bar, Dock, multitasking UI, or other cover-screen features.
 
 ## Status
