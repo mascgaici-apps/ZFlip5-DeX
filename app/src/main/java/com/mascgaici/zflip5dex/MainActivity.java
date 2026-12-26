@@ -167,7 +167,7 @@ public final class MainActivity extends Activity {
             InputDevice device = InputDevice.getDevice(id);
             if (device == null) continue;
             out.append("设备：").append(device.getName()).append("（ID ").append(id).append("）\n");
-            out.append("输入来源代码：0x").append(Integer.toHexString(device.getSources())).append("\n");
+            out.append("输入类型：").append(sourceNames(device.getSources())).append("（0x").append(Integer.toHexString(device.getSources())).append("）\n");
             if (Build.VERSION.SDK_INT >= 33) {
                 out.append("关联显示器 ID：").append(device.getAssociatedDisplayId()).append("\n");
             }
@@ -178,12 +178,27 @@ public final class MainActivity extends Activity {
                 if (axis == 1) y = true;
                 if (axis == 53) mtX = true;
                 if (axis == 54) mtY = true;
+                if (axis == 0 || axis == 1 || axis == 53 || axis == 54) {
+                    out.append("  坐标轴 ").append(axis).append("：")
+                        .append(String.format(Locale.US, "%.0f 至 %.0f", range.getMin(), range.getMax()))
+                        .append("\n");
+                }
             }
-            out.append("坐标轴：X=").append(x ? "有" : "无")
+            out.append("触摸坐标：X=").append(x ? "有" : "无")
                 .append("，Y=").append(y ? "有" : "无")
-                .append("，多点触控X=").append(mtX ? "有" : "无")
-                .append("，多点触控Y=").append(mtY ? "有" : "无").append("\n\n");
+                .append("；多点触控：").append(mtX && mtY ? "检测到 X/Y 轴" : "未完整检测到 X/Y 轴")
+                .append("\n\n");
         }
+    }
+
+    private String sourceNames(int sources) {
+        List<String> names = new ArrayList<>();
+        if ((sources & InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN) names.add("触摸屏");
+        if ((sources & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE) names.add("鼠标");
+        if ((sources & InputDevice.SOURCE_STYLUS) == InputDevice.SOURCE_STYLUS) names.add("手写笔");
+        if ((sources & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD) names.add("键盘");
+        if ((sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) names.add("游戏控制器");
+        return names.isEmpty() ? "其他输入设备" : String.join("、", names);
     }
 
     private void runReadOnlyDiagnostics() {
@@ -224,6 +239,10 @@ public final class MainActivity extends Activity {
             "mirror_built_in_display; do echo \"$k=$(settings get global $k)\"; done; " +
             "echo '【显示器服务信息】'; " +
             "dumpsys display 2>/dev/null | grep -Ei 'DisplayDeviceInfo|mDisplayId|FLAG_PRESENTATION|FLAG_PRIVATE|state=|supportedModes' | head -80; " +
+            "echo '【输入设备与显示器关联（系统输入服务）】'; " +
+            "dumpsys input 2>/dev/null | grep -Ei 'Device [0-9]+|Name:|Descriptor:|Location:|Sources:|DisplayId:|Motion Ranges|ABS_MT_POSITION|ABS_X|ABS_Y' | head -180; " +
+            "echo '【触摸设备能力（getevent，只读）】'; " +
+            "getevent -lp 2>/dev/null | grep -A24 -B2 -Ei 'touch|ABS_MT_POSITION_X|ABS_MT_POSITION_Y' | head -180; " +
             "echo '【三星 DeX / 桌面组件】'; " +
             "pm list packages 2>/dev/null | grep -Ei 'dex|desktop|sem|multiwindow|launcher' | head -100; " +
             "echo '【相关桌面启动入口】'; " +
