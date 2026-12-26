@@ -52,10 +52,20 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
         run: |
           set -euo pipefail
-          KEY_INFO=$(keytool -list -v -keystore "$SIGNING_KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS")
-          ACTUAL_CERT=$(awk 'tolower($0) ~ /sha-?256:/ { sub(/^.*SHA-?256:[[:space:]]*/, ""); gsub(/:/, ""); gsub(/[[:space:]]/, ""); print tolower($0); exit }' <<< "$KEY_INFO")
+          KEY_INFO_FILE="$RUNNER_TEMP/zflip5-dex-signing/keytool-info.txt"
+          KEY_ERROR_FILE="$RUNNER_TEMP/zflip5-dex-signing/keytool-error.txt"
+          set +e
+          keytool -list -v -keystore "$SIGNING_KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" >"$KEY_INFO_FILE" 2>"$KEY_ERROR_FILE"
+          KEYTOOL_STATUS=$?
+          set -e
+          if [ "$KEYTOOL_STATUS" -ne 0 ]; then
+            echo "::error::keytool 无法读取签名条目（退出码 $KEYTOOL_STATUS）。以下为工具错误信息，不包含密钥文件内容："
+            sed -E 's/(password|passphrase)[^[:alnum:]]+[^[:space:]]+/\1=[已隐藏]/Ig' "$KEY_ERROR_FILE"
+            exit 1
+          fi
+          ACTUAL_CERT=$(awk 'tolower($0) ~ /sha-?256:/ { sub(/^.*SHA-?256:[[:space:]]*/, ""); gsub(/:/, ""); gsub(/[[:space:]]/, ""); print tolower($0); exit }' "$KEY_INFO_FILE")
           if [ -z "$ACTUAL_CERT" ]; then
-            echo "::error::无法从 keytool 输出中读取 SHA-256 证书指纹。"
+            echo "::error::keytool 已读取条目，但无法从输出中提取 SHA-256 证书指纹。"
             exit 1
           fi
           EXPECTED_CERT="551159e9235155c520a0a71e5c6fd2ac77c145eb3aaa2d3ae32618c6e396b776"
