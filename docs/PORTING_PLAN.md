@@ -1,39 +1,44 @@
-# FlipEx compatibility port plan
+# ZFlip5-DeX 技术路线
 
-## Source and licensing
-Reference: https://github.com/Vedjamkar/flipex
-The upstream README describes a Java Android app using Shizuku 13.1.5, Android SDK 36, and Java 17. No LICENSE file was discoverable when inspected. This repository therefore does not copy upstream implementation files unless the author grants permission or adds a license that clearly permits the intended use.
+## 项目目标
 
-## Target
-- Galaxy Z Flip 5 SM-F731N
-- Android 16 / One UI 8.5
-- External HDMI/DisplayPort display
-- Shizuku; no root
+为 Galaxy Z Flip 5 建立独立的 DeX 类桌面扩展，覆盖外接显示器桌面、手机外屏交互、鼠标键盘和触摸屏输入。不得破坏 Cover OS / ZFlip5-Mirror 的稳定功能。
 
-## Isolation contract
-- Separate Android app and Git repository.
-- No Cover OS source, resources, package IDs, or settings are modified.
-- Cover OS app center, shortcut bar, Dock, multitasking, wallpaper, gestures, and touch handling remain outside this project's ownership.
-- DeX is opt-in and intended for the external display only.
+## 阶段 0：工程与诊断（当前）
 
-## Milestones
-### M0 — project foundation (current)
-Java app, SDK 36, Shizuku dependency, read-only diagnostics, CI signing. No setting mutations.
+- Android 11（API 31）为最低版本。
+- 普通 APK，无 Root、无刷机。
+- Shizuku 用于必要的只读系统诊断。
+- 枚举显示器、输入设备、触摸坐标轴和设备关联关系。
+- 不修改系统设置、不切换系统桌面、不注入输入事件。
 
-### M1 — device capability probe
-Identify actual Samsung DeX launcher package and activities; capture display IDs/modes, One UI version, relevant settings, Shizuku shell access, and mirror/extended-display state.
+## 阶段 1：显示环境识别
 
-### M2 — session controller
-Snapshot each setting before changing it. Apply only the minimum required desktop-mode settings. Keep a durable session journal and restore exact prior values on stop, unplug, crash, or next launch. Never reset unrelated settings or blindly write stock defaults.
+- 识别内屏、外屏和外接显示器。
+- 记录显示器 ID、分辨率、刷新率、显示状态和能力。
+- 识别 Android 是否为外接显示器创建独立 Display。
+- 明确 Samsung One UI / DeX 对外接显示器的实际行为。
 
-### M3 — external desktop
-Start Samsung's preinstalled SecondaryLauncher on the external display. Validate window decorations, taskbar, density, keyboard routing, and mouse routing. Keep phone cover display and Cover OS independent.
+## 阶段 2：外接触摸输入
 
-### M4 — cover-screen trackpad (optional)
-Separate module; verify MultiStar / Launcher Widget support. Do not take over Cover OS home or existing gestures.
+- 识别 USB HID 触摸设备及其输入来源。
+- 读取触摸设备与 Display ID 的关联关系。
+- 获取触摸坐标范围，建立触摸坐标到桌面坐标的映射。
+- 评估真实 MotionEvent、多指触控、手势、按下 / 移动 / 抬起事件的转发路径。
+- 鼠标和键盘输入必须继续可用。
+- 所有实验放入独立、可关闭的模块；先验证，不默认拦截系统输入。
 
-### M5 — integration assessment
-Only after standalone tests pass, consider a one-way launch intent from Cover OS. No shared UI code or runtime coupling.
+## 阶段 3：桌面体验
 
-## Known risk
-FlipEx marks One UI 8.5 support experimental because Android 16 QPR2 changed external-display behavior. The first test must be read-only; do not assume HDMI extended desktop works.
+- 独立桌面启动器和窗口管理体验。
+- 应用窗口、任务切换、Dock、状态栏和快捷操作。
+- 外屏与内屏 / 封面屏协同。
+- 在实机上逐项验证兼容性和恢复能力。
+
+## 安全与稳定约束
+
+- 不修改 Cover OS / ZFlip5-Mirror 稳定基线。
+- 未获得上游明确许可前，不复制或重新发布其未授权源码。
+- 不在诊断阶段更改系统 Settings。
+- 任何未来系统设置改动必须保存原值并提供可靠回滚。
+- 不将模拟点击描述为完整触摸支持。
