@@ -17,7 +17,7 @@
 
 ## 辅助只读命令
 
-可通过 ADB 额外收集：
+当前 APK 只使用公开 Android API 读取设备、显示器和输入设备信息。Shizuku UserService 系统级采集尚未接入。需要更完整底层信息时，可通过 ADB 额外收集：
 
 ```bash
 adb shell dumpsys display
