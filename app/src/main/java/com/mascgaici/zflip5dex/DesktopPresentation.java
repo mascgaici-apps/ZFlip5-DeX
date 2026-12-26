@@ -20,6 +20,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.view.Display;
+import android.view.MotionEvent;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -37,6 +38,7 @@ public final class DesktopPresentation extends Presentation {
     private final Context appContext;
     private LinearLayout appGrid;
     private TextView clockView;
+    private TextView touchStatusView;
     private final SimpleDateFormat clockFormat = new SimpleDateFormat("HH:mm", Locale.getDefault());
 
     public DesktopPresentation(Context context, Display display) {
@@ -101,9 +103,47 @@ public final class DesktopPresentation extends Presentation {
         taskbar.addView(close);
         root.addView(taskbar);
 
+        touchStatusView = new TextView(getContext());
+        touchStatusView.setText("触摸诊断：等待外接触摸事件");
+        touchStatusView.setTextColor(Color.rgb(170, 185, 205));
+        touchStatusView.setTextSize(12);
+        touchStatusView.setPadding(4, 8, 4, 0);
+        root.addView(touchStatusView);
+
         setContentView(root);
         updateClock();
         populateApps();
+    }
+
+    /**
+     * Passive observation only: report events Android actually routes to this
+     * Presentation window. No event injection, remapping, or interception.
+     */
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        boolean handled = super.dispatchTouchEvent(event);
+        if (touchStatusView != null && event != null) {
+            int action = event.getActionMasked();
+            if (action != MotionEvent.ACTION_MOVE || event.getPointerCount() > 1) {
+                String actionName;
+                switch (action) {
+                    case MotionEvent.ACTION_DOWN: actionName = "按下"; break;
+                    case MotionEvent.ACTION_UP: actionName = "抬起"; break;
+                    case MotionEvent.ACTION_POINTER_DOWN: actionName = "第二触点按下"; break;
+                    case MotionEvent.ACTION_POINTER_UP: actionName = "触点抬起"; break;
+                    case MotionEvent.ACTION_MOVE: actionName = "移动"; break;
+                    case MotionEvent.ACTION_CANCEL: actionName = "取消"; break;
+                    default: actionName = "其他(" + action + ")";
+                }
+                int index = Math.min(event.getActionIndex(), event.getPointerCount() - 1);
+                if (index >= 0) {
+                    touchStatusView.setText(String.format(Locale.getDefault(),
+                            "外屏触摸：%s · 触点=%d · x=%.1f y=%.1f · device=%d · source=0x%x",
+                            actionName, event.getPointerCount(), event.getX(index), event.getY(index),
+                            event.getDeviceId(), event.getSource()));
+                }
+            }
+        }
+        return handled;
     }
 
     private void updateClock() {
