@@ -1,14 +1,17 @@
 package com.mascgaici.zflip5dex;
 
 import android.app.Activity;
+import android.content.pm.PackageInfo;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Display;
-import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import rikka.shizuku.Shizuku;
 
@@ -52,11 +55,25 @@ public final class MainActivity extends Activity {
             .append("\nAndroid：").append(Build.VERSION.RELEASE)
             .append(" / API ").append(Build.VERSION.SDK_INT)
             .append("\nBuild：").append(Build.DISPLAY).append("\n\n");
-        out.append("DeX 组件初筛\n");
-        out.append("SecondaryLauncher 常见包名：")
-            .append(isInstalled("com.sec.android.app.desktoplauncher") ? "已找到" : "未按常见包名找到")
-            .append("\n提示：包名可能随 One UI 版本变化。\n\n");
-        out.append("外接显示器\n");
+
+        out.append("三星桌面相关组件（包名筛查）\n");
+        List<String> packages = new ArrayList<>();
+        try {
+            for (PackageInfo info : getPackageManager().getInstalledPackages(0)) {
+                String name = info.packageName.toLowerCase(Locale.ROOT);
+                if (name.contains("dex") || name.contains("desktop")
+                        || name.contains("launcher") || name.contains("multiwindow")) {
+                    packages.add(info.packageName);
+                }
+            }
+            Collections.sort(packages);
+        } catch (Throwable error) {
+            out.append("读取失败：").append(error.getClass().getSimpleName()).append("\n");
+        }
+        if (packages.isEmpty()) out.append("未发现匹配包名（不代表设备没有 DeX 组件）\n");
+        for (String name : packages) out.append("• ").append(name).append("\n");
+
+        out.append("\n外接显示器\n");
         DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         Display[] displays = dm.getDisplays();
         if (displays.length == 0) out.append("系统未报告显示器\n");
@@ -66,6 +83,7 @@ public final class MainActivity extends Activity {
                 display.getName(), display.getDisplayId(), mode.getPhysicalWidth(),
                 mode.getPhysicalHeight(), mode.getRefreshRate(), display.getState()));
         }
+
         out.append("\nShizuku\n");
         boolean alive;
         try { alive = Shizuku.pingBinder(); } catch (Throwable ignored) { alive = false; }
@@ -81,9 +99,5 @@ public final class MainActivity extends Activity {
         report.setText(out.toString());
     }
 
-    private boolean isInstalled(String name) {
-        try { getPackageManager().getPackageInfo(name, 0); return true; }
-        catch (Exception ignored) { return false; }
-    }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }
