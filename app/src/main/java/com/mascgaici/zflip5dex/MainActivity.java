@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.hardware.display.DisplayManager;
+import android.view.InputDevice;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -58,13 +59,13 @@ public final class MainActivity extends Activity {
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("独立 DeX 扩展 · 只读兼容性诊断");
+        subtitle.setText("独立桌面扩展 · 简体中文 · 只读兼容性诊断");
         subtitle.setTextSize(14);
         subtitle.setPadding(0, dp(6), 0, dp(14));
         root.addView(subtitle);
 
         diagnosticsButton = new Button(this);
-        diagnosticsButton.setText("读取 DeX / 外接显示器系统状态");
+        diagnosticsButton.setText("开始诊断");
         diagnosticsButton.setOnClickListener(v -> requestDiagnosticsPermission());
         root.addView(diagnosticsButton);
 
@@ -109,13 +110,13 @@ public final class MainActivity extends Activity {
 
     private void refreshReport() {
         StringBuilder out = new StringBuilder();
-        out.append("设备信息\n型号：").append(Build.MODEL)
+        out.append("【设备信息】\n型号：").append(Build.MODEL)
             .append("\n设备代号：").append(Build.DEVICE)
             .append("\nAndroid：").append(Build.VERSION.RELEASE)
             .append(" / API ").append(Build.VERSION.SDK_INT)
             .append("\nBuild：").append(Build.DISPLAY).append("\n\n");
 
-        out.append("三星桌面相关组件（包名筛查）\n");
+        out.append("\n【三星桌面相关组件】\n");
         List<String> packages = new ArrayList<>();
         try {
             for (PackageInfo info : getPackageManager().getInstalledPackages(0)) {
@@ -132,7 +133,7 @@ public final class MainActivity extends Activity {
         if (packages.isEmpty()) out.append("未发现匹配包名（不代表设备没有 DeX 组件）\n");
         for (String name : packages) out.append("• ").append(name).append("\n");
 
-        out.append("\n显示器列表\n");
+        out.append("\n【显示器列表】\n");
         DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         Display[] displays = dm.getDisplays();
         if (displays.length == 0) out.append("系统未报告显示器\n");
@@ -143,7 +144,7 @@ public final class MainActivity extends Activity {
                 mode.getPhysicalHeight(), mode.getRefreshRate(), display.getState()));
         }
 
-        out.append("\nShizuku\n");
+        out.append("\n【Shizuku 授权状态】\n");
         boolean alive;
         try { alive = Shizuku.pingBinder(); } catch (Throwable ignored) { alive = false; }
         out.append("服务连接：").append(alive ? "已连接" : "未连接").append("\n");
@@ -153,8 +154,36 @@ public final class MainActivity extends Activity {
                     == PackageManager.PERMISSION_GRANTED ? "已授权" : "未授权").append("\n");
             } catch (Throwable ignored) { out.append("授权状态：暂时无法读取\n"); }
         }
-        out.append("\n诊断说明\n按钮只执行读取命令，不写入 Settings、不切换 DeX、不启动/停止系统服务。");
+        out.append("\n【安全说明】\n本页面仅读取设备信息，不修改系统设置、不切换 DeX、不启动或停止系统服务。");
+        appendInputDevices(out);
         report.setText(out.toString());
+    }
+
+    private void appendInputDevices(StringBuilder out) {
+        out.append("\n【输入设备与触摸能力】\n");
+        int[] ids = InputDevice.getDeviceIds();
+        if (ids.length == 0) out.append("系统未报告输入设备。\n");
+        for (int id : ids) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device == null) continue;
+            out.append("设备：").append(device.getName()).append("（ID ").append(id).append("）\n");
+            out.append("输入来源代码：0x").append(Integer.toHexString(device.getSources())).append("\n");
+            if (Build.VERSION.SDK_INT >= 33) {
+                out.append("关联显示器 ID：").append(device.getAssociatedDisplayId()).append("\n");
+            }
+            boolean x = false, y = false, mtX = false, mtY = false;
+            for (InputDevice.MotionRange range : device.getMotionRanges()) {
+                int axis = range.getAxis();
+                if (axis == 0) x = true;
+                if (axis == 1) y = true;
+                if (axis == 53) mtX = true;
+                if (axis == 54) mtY = true;
+            }
+            out.append("坐标轴：X=").append(x ? "有" : "无")
+                .append("，Y=").append(y ? "有" : "无")
+                .append("，多点触控X=").append(mtX ? "有" : "无")
+                .append("，多点触控Y=").append(mtY ? "有" : "无").append("\n\n");
+        }
     }
 
     private void runReadOnlyDiagnostics() {
@@ -173,13 +202,13 @@ public final class MainActivity extends Activity {
         }
 
         diagnosticsButton.setEnabled(false);
-        diagnosticsButton.setText("正在读取（只读）…");
+        diagnosticsButton.setText("正在读取诊断信息…");
         worker.execute(() -> {
             String result = executeReadOnlyProbe();
             mainHandler.post(() -> {
                 diagnosticsButton.setEnabled(true);
-                diagnosticsButton.setText("重新读取 DeX / 外接显示器系统状态");
-                report.append("\n\n========== Shizuku 系统只读诊断 ==========\n");
+                diagnosticsButton.setText("重新诊断");
+                report.append("\n\n========== 系统级只读诊断结果 ==========\n");
                 report.append(result);
             });
         });
@@ -187,17 +216,17 @@ public final class MainActivity extends Activity {
 
     private String executeReadOnlyProbe() {
         String script =
-            "echo '--- Build / One UI ---'; " +
+            "echo '【系统版本 / One UI】'; " +
             "getprop ro.build.version.release; getprop ro.build.version.sdk; " +
             "getprop ro.build.display.id; getprop ro.build.version.oneui; " +
-            "echo '--- Desktop-related global settings (read only) ---'; " +
+            "echo '【桌面相关系统设置（只读）】'; " +
             "for k in force_desktop_mode_on_external_displays dex_on_external_display " +
             "mirror_built_in_display; do echo \"$k=$(settings get global $k)\"; done; " +
-            "echo '--- Display service summary ---'; " +
+            "echo '【显示器服务信息】'; " +
             "dumpsys display 2>/dev/null | grep -Ei 'DisplayDeviceInfo|mDisplayId|FLAG_PRESENTATION|FLAG_PRIVATE|state=|supportedModes' | head -80; " +
-            "echo '--- Samsung DeX / desktop packages ---'; " +
+            "echo '【三星 DeX / 桌面组件】'; " +
             "pm list packages 2>/dev/null | grep -Ei 'dex|desktop|sem|multiwindow|launcher' | head -100; " +
-            "echo '--- Relevant system activities ---'; " +
+            "echo '【相关桌面启动入口】'; " +
             "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER 2>/dev/null | grep -Ei 'dex|desktop|secondary|launcher' | head -80";
         try {
             Process process = Shizuku.newProcess(new String[]{"sh", "-c", script}, null, null);
