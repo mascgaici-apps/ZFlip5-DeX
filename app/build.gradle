@@ -1,0 +1,46 @@
+plugins {
+    id "com.android.application"
+}
+def signingPath = System.getenv("SIGNING_KEYSTORE_PATH")
+def signingStorePassword = System.getenv("SIGNING_STORE_PASSWORD")
+def signingKeyAlias = System.getenv("SIGNING_KEY_ALIAS")
+def signingKeyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+def hasSharedSigning = signingPath && signingStorePassword && signingKeyAlias && signingKeyPassword && file(signingPath).isFile()
+
+android {
+    namespace "com.mascgaici.zflip5dex"
+    compileSdk 36
+    defaultConfig {
+        applicationId "com.mascgaici.zflip5dex"
+        minSdk 31
+        targetSdk 36
+        versionCode 1
+        versionName "0.1.0"
+    }
+    signingConfigs {
+        if (hasSharedSigning) {
+            create("organization") {
+                storeFile file(signingPath)
+                storePassword signingStorePassword
+                keyAlias signingKeyAlias
+                keyPassword signingKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        debug { if (hasSharedSigning) signingConfig signingConfigs.organization }
+        release {
+            minifyEnabled false
+            if (hasSharedSigning) signingConfig signingConfigs.organization
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildFeatures { buildConfig true }
+}
+dependencies {
+    implementation "dev.rikka.shizuku:api:13.1.5"
+    implementation "dev.rikka.shizuku:provider:13.1.5"
+}
