@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.hardware.display.DisplayManager;
+import android.hardware.input.InputManager;
 import android.view.InputDevice;
 import android.os.Build;
 import android.os.Bundle;
@@ -35,6 +36,21 @@ public final class MainActivity extends Activity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private TextView report;
     private Button diagnosticsButton;
+    private DisplayManager displayManager;
+    private InputManager inputManager;
+    private boolean listenersRegistered = false;
+
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int displayId) { refreshReport(); }
+        @Override public void onDisplayRemoved(int displayId) { refreshReport(); }
+        @Override public void onDisplayChanged(int displayId) { refreshReport(); }
+    };
+
+    private final InputManager.InputDeviceListener inputDeviceListener = new InputManager.InputDeviceListener() {
+        @Override public void onInputDeviceAdded(int deviceId) { refreshReport(); }
+        @Override public void onInputDeviceRemoved(int deviceId) { refreshReport(); }
+        @Override public void onInputDeviceChanged(int deviceId) { refreshReport(); }
+    };
 
     private final Shizuku.OnRequestPermissionResultListener permissionListener =
         (requestCode, grantResult) -> {
@@ -49,6 +65,8 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Shizuku.addRequestPermissionResultListener(permissionListener);
+        displayManager = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+        inputManager = (InputManager) getSystemService(INPUT_SERVICE);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -83,7 +101,21 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (!listenersRegistered) {
+            if (displayManager != null) displayManager.registerDisplayListener(displayListener, mainHandler);
+            if (inputManager != null) inputManager.registerInputDeviceListener(inputDeviceListener, mainHandler);
+            listenersRegistered = true;
+        }
         refreshReport();
+    }
+
+    @Override protected void onPause() {
+        if (listenersRegistered) {
+            if (displayManager != null) displayManager.unregisterDisplayListener(displayListener);
+            if (inputManager != null) inputManager.unregisterInputDeviceListener(inputDeviceListener);
+            listenersRegistered = false;
+        }
+        super.onPause();
     }
 
     @Override protected void onDestroy() {
@@ -134,8 +166,7 @@ public final class MainActivity extends Activity {
         for (String name : packages) out.append("• ").append(name).append("\n");
 
         out.append("\n【显示器列表】\n");
-        DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
-        Display[] displays = dm.getDisplays();
+        Display[] displays = displayManager != null ? displayManager.getDisplays() : new Display[0];
         if (displays.length == 0) out.append("系统未报告显示器\n");
         for (Display display : displays) {
             Display.Mode mode = display.getMode();
@@ -167,6 +198,9 @@ public final class MainActivity extends Activity {
             InputDevice device = InputDevice.getDevice(id);
             if (device == null) continue;
             out.append("设备：").append(device.getName()).append("（ID ").append(id).append("）\n");
+            out.append("连接方式：").append(device.isExternal() ? "外接设备" : "内置 / 系统设备")
+                .append("；厂商 ID：").append(device.getVendorId())
+                .append("；产品 ID：").append(device.getProductId()).append("\n");
             out.append("输入类型：").append(sourceNames(device.getSources())).append("（0x").append(Integer.toHexString(device.getSources())).append("）\n");
             if (Build.VERSION.SDK_INT >= 33) {
                 out.append("关联显示器 ID：").append(device.getAssociatedDisplayId()).append("\n");
