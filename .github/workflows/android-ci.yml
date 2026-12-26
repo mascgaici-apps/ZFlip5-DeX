@@ -55,7 +55,10 @@ jobs:
             sed -E 's/(password|passphrase)[^[:alnum:]]+[^[:space:]]+/\\1=[已隐藏]/Ig' "$KEY_ERROR_FILE" | head -20
             exit 1
           fi
-          mapfile -t PRIVATE_KEY_ALIASES < <(awk -F, '/PrivateKeyEntry/ { alias=$1; gsub(/^[[:space:]]+|[[:space:]]+$/, "", alias); print alias }' "$KEY_INFO_FILE")
+          mapfile -t PRIVATE_KEY_ALIASES < <(awk '
+            /^Alias name: / { alias=$0; sub(/^Alias name: /, "", alias) }
+            /^Entry type: PrivateKeyEntry/ { print alias }
+          ' "$KEY_INFO_FILE")
           if [ "${#PRIVATE_KEY_ALIASES[@]}" -ne 1 ]; then
             echo "::error::签名文件中检测到 ${#PRIVATE_KEY_ALIASES[@]} 个私钥条目；为避免选错签名身份，停止自动签名。"
             exit 1
