@@ -59,8 +59,12 @@ jobs:
           KEYTOOL_STATUS=$?
           set -e
           if [ "$KEYTOOL_STATUS" -ne 0 ]; then
-            echo "::error::keytool 无法读取签名条目（退出码 $KEYTOOL_STATUS）。以下为工具错误信息，不包含密钥文件内容："
-            sed -E 's/(password|passphrase)[^[:alnum:]]+[^[:space:]]+/\1=[已隐藏]/Ig' "$KEY_ERROR_FILE"
+            echo "::error::keytool 无法读取组织签名条目（退出码 $KEYTOOL_STATUS）。"
+            echo "签名文件大小：$(wc -c < "$SIGNING_KEYSTORE_PATH") 字节"
+            echo "keytool 标准输出（错误诊断）："
+            sed -E 's/(password|passphrase)[^[:alnum:]]+[^[:space:]]+/\1=[已隐藏]/Ig' "$KEY_INFO_FILE" | head -40
+            echo "keytool 错误输出："
+            sed -E 's/(password|passphrase)[^[:alnum:]]+[^[:space:]]+/\1=[已隐藏]/Ig' "$KEY_ERROR_FILE" | head -40
             exit 1
           fi
           ACTUAL_CERT=$(awk 'tolower($0) ~ /sha-?256:/ { sub(/^.*SHA-?256:[[:space:]]*/, ""); gsub(/:/, ""); gsub(/[[:space:]]/, ""); print tolower($0); exit }' "$KEY_INFO_FILE")
