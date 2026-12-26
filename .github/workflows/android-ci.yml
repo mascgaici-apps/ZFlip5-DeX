@@ -52,11 +52,15 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
         run: |
           set -euo pipefail
-          keytool -list -keystore "$SIGNING_KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" >/dev/null
-          ACTUAL_CERT=$(keytool -exportcert -rfc -keystore "$SIGNING_KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" | openssl x509 -noout -fingerprint -sha256 | sed "s/.*=//; s/://g" | tr "[:upper:]" "[:lower:]")
+          KEY_INFO=$(keytool -list -v -keystore "$SIGNING_KEYSTORE_PATH" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS")
+          ACTUAL_CERT=$(printf '%s\n' "$KEY_INFO" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          test -n "$ACTUAL_CERT"
           EXPECTED_CERT="551159e9235155c520a0a71e5c6fd2ac77c145eb3aaa2d3ae32618c6e396b776"
-          echo "Organization certificate SHA-256: $ACTUAL_CERT"
-          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
+          echo "组织证书 SHA-256：$ACTUAL_CERT"
+          if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
+            echo "::error::签名证书与项目记录的组织证书指纹不一致，停止构建以保护原有签名身份。"
+            exit 1
+          fi
       - name: Build signed APK
         env:
           SIGNING_KEYSTORE_PATH: ${{ env.SIGNING_KEYSTORE_PATH }}
