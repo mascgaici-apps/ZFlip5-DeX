@@ -121,27 +121,30 @@ public final class DesktopPresentation extends Presentation {
      */
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         boolean handled = super.dispatchTouchEvent(event);
-        if (touchStatusView != null && event != null) {
+        if (touchStatusView != null && event != null && event.getPointerCount() > 0) {
             int action = event.getActionMasked();
-            if (action != MotionEvent.ACTION_MOVE || event.getPointerCount() > 1) {
-                String actionName;
-                switch (action) {
-                    case MotionEvent.ACTION_DOWN: actionName = "按下"; break;
-                    case MotionEvent.ACTION_UP: actionName = "抬起"; break;
-                    case MotionEvent.ACTION_POINTER_DOWN: actionName = "第二触点按下"; break;
-                    case MotionEvent.ACTION_POINTER_UP: actionName = "触点抬起"; break;
-                    case MotionEvent.ACTION_MOVE: actionName = "移动"; break;
-                    case MotionEvent.ACTION_CANCEL: actionName = "取消"; break;
-                    default: actionName = "其他(" + action + ")";
-                }
-                int index = Math.min(event.getActionIndex(), event.getPointerCount() - 1);
-                if (index >= 0) {
-                    touchStatusView.setText(String.format(Locale.getDefault(),
-                            "外屏触摸：%s · 触点=%d · x=%.1f y=%.1f · device=%d · source=0x%x",
-                            actionName, event.getPointerCount(), event.getX(index), event.getY(index),
-                            event.getDeviceId(), event.getSource()));
-                }
+            String actionName;
+            switch (action) {
+                case MotionEvent.ACTION_DOWN: actionName = "按下"; break;
+                case MotionEvent.ACTION_UP: actionName = "抬起"; break;
+                case MotionEvent.ACTION_POINTER_DOWN: actionName = "新增触点"; break;
+                case MotionEvent.ACTION_POINTER_UP: actionName = "触点抬起"; break;
+                case MotionEvent.ACTION_MOVE: actionName = "移动"; break;
+                case MotionEvent.ACTION_CANCEL: actionName = "取消"; break;
+                default: actionName = "其他(" + action + ")";
             }
+            StringBuilder detail = new StringBuilder();
+            int count = Math.min(event.getPointerCount(), 5);
+            for (int i = 0; i < count; i++) {
+                if (i > 0) detail.append(" | ");
+                detail.append("#").append(event.getPointerId(i))
+                        .append(" (").append(String.format(Locale.US, "%.0f, %.0f", event.getX(i), event.getY(i)))
+                        .append(") 压力=").append(String.format(Locale.US, "%.2f", event.getPressure(i)));
+            }
+            touchStatusView.setText(String.format(Locale.getDefault(),
+                    "外屏触摸：%s · 触点=%d · display=%d · device=%d · source=0x%x\\n%s",
+                    actionName, event.getPointerCount(), getDisplay().getDisplayId(),
+                    event.getDeviceId(), event.getSource(), detail.toString()));
         }
         return handled;
     }
