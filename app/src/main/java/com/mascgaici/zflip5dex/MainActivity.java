@@ -16,8 +16,6 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -203,7 +201,7 @@ public final class MainActivity extends Activity {
                 .append("；产品 ID：").append(device.getProductId()).append("\n");
             out.append("输入类型：").append(sourceNames(device.getSources())).append("（0x").append(Integer.toHexString(device.getSources())).append("）\n");
             if (Build.VERSION.SDK_INT >= 33) {
-                out.append("关联显示器 ID：").append(device.getAssociatedDisplayId()).append("\n");
+                out.append("关联显示器 ID：").append(readAssociatedDisplayId(device)).append("\n");
             }
             boolean x = false, y = false, mtX = false, mtY = false;
             for (InputDevice.MotionRange range : device.getMotionRanges()) {
@@ -249,55 +247,17 @@ public final class MainActivity extends Activity {
             appendStatus("\n无法确认 Shizuku 授权状态。");
             return;
         }
-
-        diagnosticsButton.setEnabled(false);
-        diagnosticsButton.setText("正在读取诊断信息…");
-        worker.execute(() -> {
-            String result = executeReadOnlyProbe();
-            mainHandler.post(() -> {
-                diagnosticsButton.setEnabled(true);
-                diagnosticsButton.setText("重新诊断");
-                report.append("\n\n========== 系统级只读诊断结果 ==========\n");
-                report.append(result);
-            });
-        });
+        refreshReport();
+        diagnosticsButton.setText("重新检查");
+        appendStatus("\n\n【Shizuku 授权】已获得授权。当前版本使用公开 Android API 读取显示器和输入设备；系统级 dumpsys / getevent 采集尚未接入受支持的 Shizuku UserService，因此不会显示为已执行。");
     }
 
-    private String executeReadOnlyProbe() {
-        String script =
-            "echo '【系统版本 / One UI】'; " +
-            "getprop ro.build.version.release; getprop ro.build.version.sdk; " +
-            "getprop ro.build.display.id; getprop ro.build.version.oneui; " +
-            "echo '【桌面相关系统设置（只读）】'; " +
-            "for k in force_desktop_mode_on_external_displays dex_on_external_display " +
-            "mirror_built_in_display; do echo \"$k=$(settings get global $k)\"; done; " +
-            "echo '【显示器服务信息】'; " +
-            "dumpsys display 2>/dev/null | grep -Ei 'DisplayDeviceInfo|mDisplayId|FLAG_PRESENTATION|FLAG_PRIVATE|state=|supportedModes' | head -80; " +
-            "echo '【输入设备与显示器关联（系统输入服务）】'; " +
-            "dumpsys input 2>/dev/null | grep -Ei 'Device [0-9]+|Name:|Descriptor:|Location:|Sources:|DisplayId:|Motion Ranges|ABS_MT_POSITION|ABS_X|ABS_Y' | head -180; " +
-            "echo '【触摸设备能力（getevent，只读）】'; " +
-            "getevent -lp 2>/dev/null | grep -A24 -B2 -Ei 'touch|ABS_MT_POSITION_X|ABS_MT_POSITION_Y' | head -180; " +
-            "echo '【三星 DeX / 桌面组件】'; " +
-            "pm list packages 2>/dev/null | grep -Ei 'dex|desktop|sem|multiwindow|launcher' | head -100; " +
-            "echo '【相关桌面启动入口】'; " +
-            "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER 2>/dev/null | grep -Ei 'dex|desktop|secondary|launcher' | head -80";
+    private String readAssociatedDisplayId(InputDevice device) {
         try {
-            Process process = Shizuku.newProcess(new String[]{"sh", "-c", script}, null, null);
-            StringBuilder output = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getInputStream()))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    if (output.length() < 24000) output.append(line).append('\n');
-                }
-            }
-            int exitCode = process.waitFor();
-            output.append("\n诊断命令退出码：").append(exitCode);
-            if (output.length() <= 80) output.append("\n系统未返回可用内容。");
-            return output.toString();
-        } catch (Throwable error) {
-            return "执行失败：" + error.getClass().getSimpleName() + ": " +
-                String.valueOf(error.getMessage());
+            Object value = InputDevice.class.getMethod("getAssociatedDisplayId").invoke(device);
+            return String.valueOf(value);
+        } catch (Throwable ignored) {
+            return "当前系统 API 未公开此字段";
         }
     }
 
