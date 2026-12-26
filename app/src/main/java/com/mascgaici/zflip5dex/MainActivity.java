@@ -1,6 +1,9 @@
 package com.mascgaici.zflip5dex;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.hardware.display.DisplayManager;
@@ -16,6 +19,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -34,6 +38,7 @@ public final class MainActivity extends Activity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private TextView report;
     private Button diagnosticsButton;
+    private String reportText = "";
     private DisplayManager displayManager;
     private InputManager inputManager;
     private boolean listenersRegistered = false;
@@ -81,9 +86,27 @@ public final class MainActivity extends Activity {
         root.addView(subtitle);
 
         diagnosticsButton = new Button(this);
-        diagnosticsButton.setText("开始诊断");
-        diagnosticsButton.setOnClickListener(v -> requestDiagnosticsPermission());
+        diagnosticsButton.setText("刷新设备诊断");
+        diagnosticsButton.setOnClickListener(v -> {
+            refreshReport();
+            Toast.makeText(this, "设备信息已刷新", Toast.LENGTH_SHORT).show();
+        });
         root.addView(diagnosticsButton);
+
+        Button copyButton = new Button(this);
+        copyButton.setText("一键复制完整诊断报告");
+        copyButton.setOnClickListener(v -> copyReport());
+        root.addView(copyButton);
+
+        Button shareButton = new Button(this);
+        shareButton.setText("分享 / 导出诊断报告");
+        shareButton.setOnClickListener(v -> shareReport());
+        root.addView(shareButton);
+
+        Button shizukuButton = new Button(this);
+        shizukuButton.setText("检查 Shizuku 授权");
+        shizukuButton.setOnClickListener(v -> requestDiagnosticsPermission());
+        root.addView(shizukuButton);
 
         report = new TextView(this);
         report.setTextSize(14);
@@ -185,7 +208,7 @@ public final class MainActivity extends Activity {
         }
         out.append("\n【安全说明】\n本页面仅读取设备信息，不修改系统设置、不切换 DeX、不启动或停止系统服务。");
         appendInputDevices(out);
-        report.setText(out.toString());
+        setReportText(out.toString());
     }
 
     private void appendInputDevices(StringBuilder out) {
@@ -261,8 +284,33 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void setReportText(String value) {
+        reportText = value == null ? "" : value;
+        if (report != null) report.setText(reportText);
+    }
+
+    private void copyReport() {
+        if (reportText.isEmpty()) refreshReport();
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            Toast.makeText(this, "无法访问系统剪贴板", Toast.LENGTH_LONG).show();
+            return;
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("ZFlip5-DeX 诊断报告", reportText));
+        Toast.makeText(this, "完整诊断报告已复制，可以直接粘贴发送", Toast.LENGTH_LONG).show();
+    }
+
+    private void shareReport() {
+        if (reportText.isEmpty()) refreshReport();
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, "ZFlip5-DeX 设备诊断报告");
+        send.putExtra(Intent.EXTRA_TEXT, reportText);
+        startActivity(Intent.createChooser(send, "分享诊断报告"));
+    }
+
     private void appendStatus(String message) {
-        if (report != null) report.append(message);
+        if (report != null) setReportText(reportText + message);
     }
 
     private int dp(int value) {
