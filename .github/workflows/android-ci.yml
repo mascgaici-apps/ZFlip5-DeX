@@ -75,14 +75,10 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Build signed APK
         env:
-          SIGNING_KEYSTORE_PATH: ${{ env.SIGNING_KEYSTORE_PATH }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ env.SIGNING_KEY_ALIAS }}
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify APK signature matches organization key
-        env:
-          ORGANIZATION_CERT_SHA256: ${{ env.ORGANIZATION_CERT_SHA256 }}
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
